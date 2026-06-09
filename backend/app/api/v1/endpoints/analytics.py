@@ -1,0 +1,62 @@
+from fastapi import APIRouter, Depends
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.v1.deps import get_current_user
+from app.db.postgres.session import get_db
+from app.db.redis.client import get_redis
+from app.models.memory import Memory
+from app.models.user import User
+from app.schemas.memory import AnalyticsResponse
+
+router = APIRouter()
+
+
+@router.get("", response_model=AnalyticsResponse)
+async def get_analytics(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    # Total memories
+    total_result = await db.execute(
+        select(func.count()).where(Memory.user_id == user.id, Memory.status != "deleted")
+    )
+    total = total_result.scalar() or 0
+
+    # By type
+    type_result = await db.execute(
+        select(Memory.memory_type, func.count())
+        .where(Memory.user_id == user.id, Memory.status != "deleted")
+        .group_by(Memory.memory_type)
+    )
+    by_type = {row[0]: row[1] for row in type_result}
+
+    # By status
+    status_result = await db.execute(
+        select(Memory.status, func.count())
+        .where(Memory.user_id == user.id)
+        .group_by(Memory.status)
+    )
+    by_status = {row[0]: row[1] for row in status_result}
+
+    # Avg importance
+    avg_result = await db.execute(
+        select(func.avg(Memory.importance_score))
+        .where(Memory.user_id == user.id, Memory.status != "deleted")
+    )
+    avg_importance = float(avg_result.scalar() or 0.0)
+
+    # Retrieval stats from Redis
+    redis = get_redis()
+    total_retrievals = int(await redis.get(f"stats:retrievals:{user.id}") or 0)
+    latency_sum = float(await redis.get(f"stats:latency_sum:{user.id}") or 0.0)
+    avg_latency = (latency_sum / total_retrievals) if total_retrievals > 0 else 0.0
+
+    return AnalyticsResponse(
+        total_memories=total,
+        by_type=by_type,
+        by_status=by_status,
+        avg_importance=avg_importance,
+        total_retrievals=total_retrievals,
+        avg_retrieval_latency_ms=avg_latency,
+    )
