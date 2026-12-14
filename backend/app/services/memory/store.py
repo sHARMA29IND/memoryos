@@ -42,6 +42,7 @@ class MemoryStoreService:
             content=data.content,
             memory_type=data.memory_type,
             source=data.source,
+            language=data.language,
             importance_score=data.importance_score,
             tags=data.tags,
             entities=data.entities,

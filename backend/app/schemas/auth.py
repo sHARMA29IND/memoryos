@@ -54,6 +54,7 @@ class TokenResponse(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
+    org_slug: str | None = None
 
 
 class APIKeyCreate(BaseModel):

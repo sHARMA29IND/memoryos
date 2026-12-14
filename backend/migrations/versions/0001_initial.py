@@ -93,6 +93,24 @@ def upgrade() -> None:
     op.create_index("ix_memories_user_type", "memories", ["user_id", "memory_type"])
     op.create_index("ix_memories_user_status", "memories", ["user_id", "status"])
     op.create_index("ix_memories_org_created", "memories", ["organization_id", "created_at"])
+    op.create_index(
+        "ix_memories_expires_at",
+        "memories",
+        ["expires_at"],
+        postgresql_where=sa.text("expires_at IS NOT NULL"),
+    )
+    op.create_index(
+        "ix_memories_session_id",
+        "memories",
+        ["session_id"],
+        postgresql_where=sa.text("session_id IS NOT NULL"),
+    )
+    op.create_index(
+        "ix_memories_agent_id",
+        "memories",
+        ["agent_id"],
+        postgresql_where=sa.text("agent_id IS NOT NULL"),
+    )
 
     op.create_table(
         "audit_logs",

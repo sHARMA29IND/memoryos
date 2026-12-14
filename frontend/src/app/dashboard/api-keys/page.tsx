@@ -38,7 +38,7 @@ export default function APIKeysPage() {
       {newKey && (
         <div className="bg-green-50 border border-green-200 rounded-xl p-4">
           <p className="text-sm font-medium text-green-800 mb-2">
-            Copy your key now — it won't be shown again.
+            Copy your key now — it won&apos;t be shown again.
           </p>
           <div className="flex items-center gap-2">
             <code className="flex-1 text-xs bg-white border border-green-200 rounded px-3 py-2 font-mono break-all">

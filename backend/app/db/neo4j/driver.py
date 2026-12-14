@@ -23,8 +23,11 @@ async def ensure_constraints() -> None:
             "FOR (m:Memory) REQUIRE m.id IS UNIQUE"
         )
         await session.run(
-            "CREATE CONSTRAINT entity_name IF NOT EXISTS "
-            "FOR (e:Entity) REQUIRE e.name IS UNIQUE"
+            "DROP CONSTRAINT entity_name IF EXISTS"
+        )
+        await session.run(
+            "CREATE INDEX entity_name_org IF NOT EXISTS "
+            "FOR (e:Entity) ON (e.name, e.org_id)"
         )
         await session.run(
             "CREATE CONSTRAINT concept_name IF NOT EXISTS "

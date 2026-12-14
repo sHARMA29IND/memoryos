@@ -6,7 +6,9 @@ MODIFY: Add new content processors or embedding strategies here.
 OWNER: Sahil Sharma · UDYAM-GJ-01-0058565 · © 2024-2026. Proprietary.
 """
 import re
+from collections.abc import Callable
 
+import tiktoken
 from langdetect import detect, LangDetectException
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -62,17 +64,17 @@ def _infer_memory_type(source: IngestionSource) -> MemoryType:
     }.get(source, MemoryType.SEMANTIC)
 
 
-def _chunk_by_tokens(content: str, max_tokens: int = _MAX_CHUNK_TOKENS) -> list[str]:
-    """Split on sentence boundaries, respecting the embedding model's token limit."""
-    from app.services.memory.embeddings import get_embedding_model
-    tokenizer = get_embedding_model().tokenizer
+def _split_sentences_by_limit(
+    content: str, limit: int, measure: Callable[[str], int]
+) -> list[str]:
+    """Split on sentence boundaries while keeping each chunk within `limit`."""
     sentences = re.split(r"(?<=[.!?])\s+", content)
     chunks: list[str] = []
     current: list[str] = []
     current_len = 0
     for s in sentences:
-        s_len = len(tokenizer.encode(s, add_special_tokens=False))
-        if current_len + s_len > max_tokens and current:
+        s_len = measure(s)
+        if current_len + s_len > limit and current:
             chunks.append(" ".join(current).strip())
             current, current_len = [s], s_len
         else:
@@ -83,12 +85,28 @@ def _chunk_by_tokens(content: str, max_tokens: int = _MAX_CHUNK_TOKENS) -> list[
     return [c for c in chunks if c]
 
 
+def _chunk_by_tokens(content: str, max_tokens: int = _MAX_CHUNK_TOKENS) -> list[str]:
+    """Split on sentence boundaries, respecting the embedding model's token limit."""
+    from app.services.memory.embeddings import get_embedding_model
+
+    model = get_embedding_model()
+    if model is not None:
+        tokenizer = model.tokenizer
+
+        def measure(s: str) -> int:
+            return len(tokenizer.encode(s, add_special_tokens=False))
+    else:
+        enc = tiktoken.get_encoding("cl100k_base")
+
+        def measure(s: str) -> int:
+            return len(enc.encode(s))
+
+    return _split_sentences_by_limit(content, max_tokens, measure)
+
+
 def _chunk(content: str, max_size: int = _MAX_CHUNK_TOKENS) -> list[str]:
-    return _chunk_by_tokens(content, max_tokens=max_size)
-
-
-# Backwards compatibility alias for tests and external callers.
-# Keep this symbol name in place for legacy callers.
+    """Backwards-compatible character-bounded sentence chunker."""
+    return _split_sentences_by_limit(content, max_size, len)
 
 
 class IngestionPipeline:
@@ -106,6 +124,7 @@ class IngestionPipeline:
                     content=chunk,
                     memory_type=memory_type,
                     source=data.source,
+                    language=language,
                     importance_score=_score_importance(chunk, data.source),
                     entities=_extract_entities(chunk),
                     session_id=data.session_id,
@@ -113,6 +132,5 @@ class IngestionPipeline:
                     meta={**data.meta, "language": language},
                 ),
             )
-            mem.language = language
             results.append(MemoryOut.model_validate(mem))
         return results

@@ -8,9 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AuthenticationError
 from app.core.security import decode_token, hash_api_key
+from app.core.time import ensure_utc
 from app.db.postgres.session import get_db
 from app.models.api_key import APIKey
-from app.models.user import User
+from app.models.user import Organization, User
 
 bearer_scheme = HTTPBearer(auto_error=False)
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
@@ -54,7 +55,7 @@ async def get_current_user(
         db_key = result.scalar_one_or_none()
         if not db_key:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid API key")
-        if db_key.expires_at and db_key.expires_at < datetime.now(timezone.utc):
+        if db_key.expires_at and ensure_utc(db_key.expires_at) < datetime.now(timezone.utc):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="API key expired")
 
         # Update last_used_at
@@ -84,7 +85,10 @@ async def enforce_plan_limits(user: User = Depends(get_current_user), db: AsyncS
     from app.models.memory import Memory
     from sqlalchemy import func
 
-    plan = user.organization.plan if user.organization else "free"
+    plan_result = await db.execute(
+        select(Organization.plan).where(Organization.id == user.organization_id)
+    )
+    plan = plan_result.scalar_one_or_none() or "free"
     limits = PLAN_LIMITS.get(plan, PLAN_LIMITS["free"])
 
     if limits["max_memories"] is not None:

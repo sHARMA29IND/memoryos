@@ -1,18 +1,30 @@
+import uuid
+
 import pytest
 from httpx import AsyncClient
 
 
 @pytest.mark.asyncio
 async def test_register_and_login(client: AsyncClient):
-    # Register
+    slug = f"acme-corp-{uuid.uuid4().hex[:6]}"
+    email = f"admin-{uuid.uuid4().hex[:6]}@acme.com"
     resp = await client.post("/api/v1/auth/register", json={
-        "org_data": {"name": "Acme Corp", "slug": "acme-corp-test"},
-        "user_data": {"email": "admin@acme.com", "password": "securepass123"},
+        "org": {"name": "Acme Corp", "slug": slug},
+        "user": {"email": email, "password": "securepass123"},
     })
-    # Note: FastAPI receives two body params — use query params workaround
-    # The endpoint accepts org_data and user_data as separate body models
-    # For integration test we call login directly after seeding via fixture
-    assert resp.status_code in (201, 422)  # 422 if slug taken in parallel runs
+    assert resp.status_code == 201
+    user_data = resp.json()
+    assert user_data["email"] == email
+    assert user_data["role"] == "owner"
+
+    login_resp = await client.post("/api/v1/auth/login", json={
+        "email": email,
+        "password": "securepass123",
+    })
+    assert login_resp.status_code == 200
+    tokens = login_resp.json()
+    assert "access_token" in tokens
+    assert "refresh_token" in tokens
 
 
 @pytest.mark.asyncio
@@ -50,3 +62,31 @@ async def test_revoke_api_key(auth_client: AsyncClient):
 
     del_resp = await auth_client.delete(f"/api/v1/auth/api-keys/{key_id}")
     assert del_resp.status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_multi_org_login_disambiguation(client: AsyncClient):
+    shared_email = f"shared-{uuid.uuid4().hex[:6]}@example.com"
+    slug1 = f"org1-{uuid.uuid4().hex[:6]}"
+    slug2 = f"org2-{uuid.uuid4().hex[:6]}"
+
+    for slug in (slug1, slug2):
+        r = await client.post("/api/v1/auth/register", json={
+            "org": {"name": slug, "slug": slug},
+            "user": {"email": shared_email, "password": "password123"},
+        })
+        assert r.status_code == 201
+
+    ambiguous = await client.post("/api/v1/auth/login", json={
+        "email": shared_email,
+        "password": "password123",
+    })
+    assert ambiguous.status_code == 409
+
+    scoped = await client.post("/api/v1/auth/login", json={
+        "email": shared_email,
+        "password": "password123",
+        "org_slug": slug2,
+    })
+    assert scoped.status_code == 200
+    assert "access_token" in scoped.json()

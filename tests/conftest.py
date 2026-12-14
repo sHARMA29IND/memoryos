@@ -9,7 +9,7 @@ import pytest_asyncio
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-if os.environ.get("RUN_MEMORYOS_TESTS", "0") != "1":
+if os.environ.get("RUN_MEMORYOS_TESTS", "1") != "1":
     pytest.skip(
         "MemoryOS service tests are disabled; set RUN_MEMORYOS_TESTS=1 to enable",
         allow_module_level=True,

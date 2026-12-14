@@ -2,7 +2,8 @@ FROM python:3.11-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    HF_HOME=/home/appuser/.cache/huggingface
 
 WORKDIR /app
 
@@ -15,14 +16,13 @@ RUN pip install --upgrade pip && pip install -e ".[dev]"
 
 COPY . .
 
-# Pre-download embedding model at build time to avoid cold-start delay
-RUN python -c "from sentence_transformers import SentenceTransformer; \
-    SentenceTransformer('sentence-transformers/paraphrase-multilingual-mpnet-base-v2')"
-
-# Run as non-root user
+# Create non-root user and pre-download embedding model into its cache
 RUN addgroup --system --gid 1001 appgroup && \
-    adduser --system --uid 1001 --gid 1001 appuser && \
-    chown -R appuser:appgroup /app /root/.cache
+    adduser --system --uid 1001 --gid 1001 --home /home/appuser appuser && \
+    mkdir -p /home/appuser/.cache/huggingface && \
+    python -c "from sentence_transformers import SentenceTransformer; \
+    SentenceTransformer('sentence-transformers/paraphrase-multilingual-mpnet-base-v2')" && \
+    chown -R appuser:appgroup /app /home/appuser/.cache
 USER appuser
 
 EXPOSE 8000

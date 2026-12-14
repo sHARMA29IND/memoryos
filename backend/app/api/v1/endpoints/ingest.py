@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.deps import get_current_user
+from app.api.v1.deps import enforce_plan_limits
 from app.db.postgres.session import get_db
 from app.models.user import User
 from app.schemas.memory import IngestionRequest, MemoryOut
@@ -13,7 +13,7 @@ router = APIRouter()
 @router.post("", response_model=list[MemoryOut], status_code=status.HTTP_201_CREATED)
 async def ingest(
     data: IngestionRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(enforce_plan_limits),
     db: AsyncSession = Depends(get_db),
 ):
     """

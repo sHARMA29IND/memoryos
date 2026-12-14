@@ -17,6 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.constants import RetrievalStrategy
+from app.core.logging import logger
+from app.core.time import ensure_utc
 from app.db.neo4j.driver import get_neo4j_driver
 from app.db.qdrant.client import get_qdrant_client
 from app.db.redis.client import get_redis
@@ -43,13 +45,16 @@ class RetrievalOrchestrator:
         t0 = time.monotonic()
 
         # Check cache (skip for explanation requests — they need fresh data)
+        redis = get_redis()
         if not req.include_explanation:
-            redis = get_redis()
-            cached = await redis.get(_cache_key(str(user.id), req))
-            if cached:
-                data = json.loads(cached)
-                data["latency_ms"] = round((time.monotonic() - t0) * 1000, 2)
-                return RetrievalResponse(**data)
+            try:
+                cached = await redis.get(_cache_key(str(user.id), req))
+                if cached:
+                    data = json.loads(cached)
+                    data["latency_ms"] = round((time.monotonic() - t0) * 1000, 2)
+                    return RetrievalResponse(**data)
+            except Exception as exc:
+                logger.warning("Redis cache read failed", error=str(exc))
 
         if req.strategy == RetrievalStrategy.SEMANTIC:
             candidates = await self._semantic(user, req)
@@ -82,12 +87,14 @@ class RetrievalOrchestrator:
 
         latency_ms = (time.monotonic() - t0) * 1000
 
-        redis = get_redis()
-        await redis.incr(f"stats:retrievals:{user.id}")
-        await redis.incrbyfloat(f"stats:latency_sum:{user.id}", latency_ms)
-        # Expire stats keys after 30 days to prevent unbounded growth
-        await redis.expire(f"stats:retrievals:{user.id}", 86400 * 30)
-        await redis.expire(f"stats:latency_sum:{user.id}", 86400 * 30)
+        try:
+            await redis.incr(f"stats:retrievals:{user.id}")
+            await redis.incrbyfloat(f"stats:latency_sum:{user.id}", latency_ms)
+            # Expire stats keys after 30 days to prevent unbounded growth
+            await redis.expire(f"stats:retrievals:{user.id}", 86400 * 30)
+            await redis.expire(f"stats:latency_sum:{user.id}", 86400 * 30)
+        except Exception as exc:
+            logger.warning("Redis stats update failed", error=str(exc))
 
         explanation = self._explain(req.strategy, results) if req.include_explanation else None
 
@@ -101,11 +108,14 @@ class RetrievalOrchestrator:
 
         # Cache result (exclude explanation responses)
         if not req.include_explanation:
-            await redis.setex(
-                _cache_key(str(user.id), req),
-                _CACHE_TTL,
-                response.model_dump_json(),
-            )
+            try:
+                await redis.setex(
+                    _cache_key(str(user.id), req),
+                    _CACHE_TTL,
+                    response.model_dump_json(),
+                )
+            except Exception as exc:
+                logger.warning("Redis cache write failed", error=str(exc))
 
         return response
 
@@ -145,7 +155,7 @@ class RetrievalOrchestrator:
         return [
             {
                 "memory_id": str(m.id),
-                "score": m.importance_score * (1 / (1 + (now - m.created_at).days * 0.01)),
+                "score": m.importance_score * (1 / (1 + (now - ensure_utc(m.created_at)).days * 0.01)),
                 "reason": "temporal recency",
             }
             for m in memories

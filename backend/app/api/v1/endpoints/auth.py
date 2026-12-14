@@ -59,10 +59,20 @@ async def register(
 @router.post("/login", response_model=TokenResponse)
 @limiter.limit("20/minute")
 async def login(request: Request, data: LoginRequest, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(User).where(User.email == data.email, User.is_active == True)
-    )
-    user = result.scalar_one_or_none()
+    q = select(User).where(User.email == data.email, User.is_active == True)
+    if data.org_slug:
+        q = q.join(Organization).where(
+            Organization.slug == data.org_slug,
+            Organization.is_active == True,
+        )
+    result = await db.execute(q)
+    users = result.scalars().all()
+    if len(users) > 1:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Multiple organizations found for this email; specify org_slug",
+        )
+    user = users[0] if users else None
     if not user or not verify_password(data.password, user.hashed_password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
     return TokenResponse(

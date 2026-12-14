@@ -57,7 +57,7 @@ export class MemoryOS {
   }
 
   async store(content: string, opts: StoreOptions = {}): Promise<Record<string, unknown>> {
-    return this.post("/memories", {
+    return this.post<Record<string, unknown>>("/memories", {
       content,
       memory_type: opts.memoryType ?? "semantic",
       source: opts.source ?? "api_event",
@@ -70,7 +70,7 @@ export class MemoryOS {
   }
 
   async retrieve(query: string, opts: RetrieveOptions = {}): Promise<Record<string, unknown>> {
-    return this.post("/retrieve", {
+    return this.post<Record<string, unknown>>("/retrieve", {
       query,
       strategy: opts.strategy ?? "hybrid",
       top_k: opts.topK ?? 5,
@@ -95,7 +95,7 @@ export class MemoryOS {
   }
 
   async reinforce(memoryId: string, delta = 0.1): Promise<Record<string, unknown>> {
-    return this.post(`/memories/${memoryId}/reinforce`, { delta });
+    return this.post<Record<string, unknown>>(`/memories/${memoryId}/reinforce`, { delta });
   }
 
   async forget(memoryId: string): Promise<void> {
@@ -120,13 +120,13 @@ export class MemoryOS {
     return resp.json();
   }
 
-  private async post(path: string, body: unknown): Promise<unknown> {
+  private async post<T = unknown>(path: string, body: unknown): Promise<T> {
     const resp = await fetch(`${this.base}${path}`, {
       method: "POST",
       headers: this.headers,
       body: JSON.stringify(body),
     });
     if (!resp.ok) throw new MemoryOSError(resp.status, await resp.text());
-    return resp.json();
+    return resp.json() as Promise<T>;
   }
 }

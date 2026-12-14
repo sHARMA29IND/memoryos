@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 import tiktoken
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import ensure_utc
 from app.models.user import User
 from app.schemas.memory import ContextRequest, ContextResponse, RetrievalRequest
 from app.services.retrieval.orchestrator import RetrievalOrchestrator
@@ -23,7 +24,7 @@ def _count_tokens(text: str) -> int:
 
 
 def _format_memory(content: str, score: float, memory_type: str, created_at: datetime) -> str:
-    age = (datetime.now(timezone.utc) - created_at).days
+    age = (datetime.now(timezone.utc) - ensure_utc(created_at)).days
     return f"[{memory_type}|score:{score:.2f}|{age}d ago] {content}"
 
 

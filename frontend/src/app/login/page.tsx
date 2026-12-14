@@ -20,7 +20,7 @@ export default function LoginPage() {
       const { data } = await login(email, password);
       Cookies.set("access_token", data.access_token, {
         expires: 1,
-        secure: true,
+        secure: window.location.protocol === "https:",
         sameSite: "strict",
       });
       const { data: user } = await getMe();

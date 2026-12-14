@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Brain, BarChart2, Search, Network, Key, LogOut } from "lucide-react";
 import { useAuthStore } from "@/lib/store";
 import { clsx } from "clsx";
@@ -11,11 +11,17 @@ const nav = [
   { href: "/dashboard/retrieve", label: "Retrieve", icon: Search },
   { href: "/dashboard/graph", label: "Graph", icon: Network },
   { href: "/dashboard/api-keys", label: "API Keys", icon: Key },
-];
+] as const;
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const logout = useAuthStore((s) => s.logout);
+
+  function handleLogout() {
+    logout();
+    router.push("/login");
+  }
 
   return (
     <div className="flex h-screen bg-gray-50">
@@ -42,7 +48,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </nav>
         <div className="px-3 py-4 border-t border-gray-100">
           <button
-            onClick={logout}
+            onClick={handleLogout}
             className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-gray-500 hover:bg-gray-100 w-full"
           >
             <LogOut size={16} /> Sign out

@@ -50,3 +50,26 @@ async def test_health_endpoint(client: AsyncClient):
     resp = await client.get("/health")
     assert resp.status_code == 200
     assert resp.json()["status"] == "ok"
+
+
+@pytest.mark.asyncio
+async def test_ingest_endpoint_in_test_mode(auth_client: AsyncClient):
+    with patch("app.services.memory.store.embed_one_async", return_value=MOCK_VECTOR), \
+         patch("app.services.memory.store.get_qdrant_client") as mock_qdrant, \
+         patch("app.services.memory.store.get_neo4j_driver") as mock_neo4j:
+
+        mock_qdrant.return_value.upsert = AsyncMock()
+        mock_neo4j.return_value.session.return_value.__aenter__ = AsyncMock(
+            return_value=AsyncMock(run=AsyncMock())
+        )
+        mock_neo4j.return_value.session.return_value.__aexit__ = AsyncMock(return_value=False)
+
+        resp = await auth_client.post("/api/v1/ingest", json={
+            "content": "Alice works at OpenAI. Remember that Alice prefers dark mode.",
+            "source": "conversation",
+        })
+        assert resp.status_code == 201
+        items = resp.json()
+        assert len(items) >= 1
+        assert items[0]["memory_type"] == "episodic"
+        assert items[0]["language"] == "en"

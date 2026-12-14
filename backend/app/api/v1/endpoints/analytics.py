@@ -3,6 +3,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import get_current_user
+from app.core.logging import logger
 from app.db.postgres.session import get_db
 from app.db.redis.client import get_redis
 from app.models.memory import Memory
@@ -47,10 +48,15 @@ async def get_analytics(
     avg_importance = float(avg_result.scalar() or 0.0)
 
     # Retrieval stats from Redis
-    redis = get_redis()
-    total_retrievals = int(await redis.get(f"stats:retrievals:{user.id}") or 0)
-    latency_sum = float(await redis.get(f"stats:latency_sum:{user.id}") or 0.0)
-    avg_latency = (latency_sum / total_retrievals) if total_retrievals > 0 else 0.0
+    total_retrievals = 0
+    avg_latency = 0.0
+    try:
+        redis = get_redis()
+        total_retrievals = int(await redis.get(f"stats:retrievals:{user.id}") or 0)
+        latency_sum = float(await redis.get(f"stats:latency_sum:{user.id}") or 0.0)
+        avg_latency = (latency_sum / total_retrievals) if total_retrievals > 0 else 0.0
+    except Exception as exc:
+        logger.warning("Redis analytics read failed", error=str(exc))
 
     return AnalyticsResponse(
         total_memories=total,

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.constants import MemoryStatus, MemoryType
+from app.core.time import ensure_utc
 from app.models.memory import Memory
 
 settings = get_settings()
@@ -40,7 +41,7 @@ class MemoryEvolutionEngine:
 
         async for partition in result.partitions(_BATCH_SIZE):
             for (memory,) in partition:
-                age_days = (now - memory.created_at).days
+                age_days = (now - ensure_utc(memory.created_at)).days
                 decay_days = (
                     settings.episodic_decay_days
                     if memory.memory_type == MemoryType.EPISODIC
@@ -93,14 +94,21 @@ class MemoryEvolutionEngine:
         merged = 0
 
         for memory in memories:
+            if memory.status != MemoryStatus.ACTIVE or not memory.vector_id:
+                continue
             from qdrant_client.models import Filter, FieldCondition, MatchValue
+
+            retrieved = await qdrant.retrieve(
+                collection_name="memories",
+                ids=[memory.vector_id],
+                with_vectors=True,
+            )
+            if not retrieved or retrieved[0].vector is None:
+                continue
+
             hits = await qdrant.search(
                 collection_name="memories",
-                query_vector=(await qdrant.retrieve(
-                    collection_name="memories",
-                    ids=[memory.vector_id],
-                    with_vectors=True,
-                ))[0].vector,
+                query_vector=retrieved[0].vector,
                 query_filter=Filter(must=[
                     FieldCondition(key="user_id", match=MatchValue(value=user_id))
                 ]),

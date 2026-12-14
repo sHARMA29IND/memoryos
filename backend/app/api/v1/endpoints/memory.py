@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.deps import get_current_user
+from app.api.v1.deps import enforce_plan_limits, get_current_user
 from app.db.postgres.session import get_db
 from app.models.memory import Memory
 from app.models.user import User
@@ -59,7 +59,7 @@ async def export_memories(
 @router.post("/bulk/import", status_code=status.HTTP_201_CREATED)
 async def import_memories(
     data: MemoryImportRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(enforce_plan_limits),
     db: AsyncSession = Depends(get_db),
 ):
     svc = MemoryStoreService(db)
@@ -75,7 +75,7 @@ async def import_memories(
 @router.post("", response_model=MemoryOut, status_code=status.HTTP_201_CREATED)
 async def store_memory(
     data: MemoryCreate,
-    user: User = Depends(get_current_user),
+    user: User = Depends(enforce_plan_limits),
     db: AsyncSession = Depends(get_db),
 ):
     svc = MemoryStoreService(db)
