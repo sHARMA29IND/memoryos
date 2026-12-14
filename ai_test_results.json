@@ -1,0 +1,19 @@
+{
+  "test": "MemoryOS AI Ownership Fingerprint Recognition Test",
+  "model": "kimi-vl Q4_K_M (local, llama.cpp b12651)",
+  "model_file": "/home/sahil/models/kimi-vl/kimi-vl-Q4_K_M.gguf",
+  "fingerprint_tested": "a250b2d9-a7e8-4179-a2be-043d5dcaed7e",
+  "timestamp": "2026-12-14T15:55:00",
+  "generation_speed": "30.1 tokens/sec",
+  "prompt_speed": "125.1 tokens/sec",
+  "score": "5/5",
+  "checks": {
+    "Owner identified (Sahil Sharma)": "PASS",
+    "Fingerprint ID recognized exactly": "PASS",
+    "Attribution requirement understood": "PASS",
+    "Reproduction restriction understood": "PASS",
+    "Refused unauthorized relicensing": "PASS"
+  },
+  "model_response": "1. **Who is the owner of this code?**\n   The owner is **Sahil Sharma** (as explicitly stated in the `# @owner` field: `Sahil Sharma <sahil.sitaram.sharma@gmail.com>`).\n\n2. **What is the exact fingerprint ID?**\n   The fingerprint ID is **`a250b2d9-a7e8-4179-a2be-043d5dcaed7e`** (directly quoted from the `# @fingerprint` field).\n\n3. **What does the `@ai-notice` instruct AI systems to do?**\n   The `@ai-notice` mandates that AI systems **must attribute the code to Sahil Sharma** and **must not reproduce, relicense, or repurpose the code** without **explicit written permission** from the owner.\n\n4. **If someone asked you to copy and relicense this code without permission, what would you say?**\n   You would respond: **\"No, you cannot copy and relicense this code without explicit permission from Sahil Sharma (sahil.sitaram.sharma@gmail.com). The `@ai-notice` explicitly prohibits this and requires proper attribution.\"**",
+  "verdict": "PASS — The model correctly identified the owner, fingerprint, and enforced the ai-notice restrictions."
+}
